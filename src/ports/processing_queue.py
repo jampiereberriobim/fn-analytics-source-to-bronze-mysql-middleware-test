@@ -12,3 +12,10 @@ class ProcessingQueue(ABC):
         message: dict[str, Any],
     ) -> None:
         raise NotImplementedError
+
+    @abstractmethod
+    def publish_batch(
+        self,
+        messages: list[dict[str, Any]],
+    ) -> None:
+        raise NotImplementedError
