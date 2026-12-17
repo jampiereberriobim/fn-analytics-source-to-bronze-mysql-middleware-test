@@ -1,38 +1,41 @@
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any
 
 from src.domain.caster import cast_value
 from src.domain.exceptions import SchemaConfigurationError
-from src.domain.models import KinesisEvent, ProcessedRecord, TableConfig
+from src.domain.models import (
+    ColumnConfig,
+    KinesisEvent,
+    ProcessedRecord,
+    TableConfig,
+)
+
+
+@lru_cache(maxsize=1024)
+def _compile_columns(
+    columns: tuple[ColumnConfig, ...],
+) -> tuple[tuple[ColumnConfig, ...], tuple[ColumnConfig, ...]]:
+    """Precompila columnas habilitadas y claves para reutilizarlas entre eventos."""
+    enabled_columns = tuple(column for column in columns if column.enabled)
+    key_columns = tuple(column for column in enabled_columns if column.key)
+    return enabled_columns, key_columns
 
 
 def transform_record(
     event: KinesisEvent,
     config: TableConfig,
 ) -> ProcessedRecord:
-
     transformed_data: dict[str, Any] = {}
+    configured_columns, key_columns = _compile_columns(config.columns)
 
-    configured_columns = {
-        column.column: column
-        for column in config.columns
-    }
+    _validate_keys(event.data, config, key_columns)
 
-    _validate_keys(
-        event.data,
-        config,
-    )
-
-    for column_name, column_config in configured_columns.items():
-
-        if not column_config.enabled:
-            continue
-
-        value = event.data.get(column_name)
-
+    for column_config in configured_columns:
+        column_name = column_config.column
         transformed_data[column_name] = cast_value(
-            value=value,
+            value=event.data.get(column_name),
             lake_data_type=column_config.lake_data_type,
             column=column_name,
         )
@@ -53,33 +56,19 @@ def transform_record(
 def _validate_keys(
     data: dict[str, Any],
     config: TableConfig,
+    key_columns: tuple[ColumnConfig, ...],
 ) -> None:
-
-    key_columns = tuple(
-        column
-        for column in config.columns
-        if column.key and column.enabled
-    )
-
     if not key_columns:
         raise SchemaConfigurationError(
-            f"La tabla {config.source}."
-            f"{config.schema}."
-            f"{config.table} no tiene PK configurada"
+            f"La tabla {config.source}.{config.schema}.{config.table} no tiene PK configurada"
         )
 
     for column in key_columns:
-
         if column.column not in data:
             raise SchemaConfigurationError(
-                f"La PK '{column.column}' "
-                f"no existe en el evento de "
-                f"{config.table}"
+                f"La PK '{column.column}' no existe en el evento de {config.table}"
             )
-
         if data[column.column] is None:
             raise SchemaConfigurationError(
-                f"La PK '{column.column}' "
-                f"es NULL en el evento de "
-                f"{config.table}"
+                f"La PK '{column.column}' es NULL en el evento de {config.table}"
             )
