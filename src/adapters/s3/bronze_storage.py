@@ -131,7 +131,7 @@ class S3BronzeStorage(BronzeStorage):
         self._s3.put_object(
             Bucket=self._bucket,
             Key=key,
-            Body=buffer.getvalue(),
+            Body=buffer,
             ContentType="application/octet-stream",
         )
 
