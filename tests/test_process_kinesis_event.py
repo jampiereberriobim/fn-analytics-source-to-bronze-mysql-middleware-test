@@ -382,7 +382,7 @@ def test_process_interop_trx_success() -> None:
     )
 
     assert (
-        message["version"]
+        message["schema_version"]
         == 1
     )
 
@@ -554,7 +554,7 @@ def test_batch_processes_multiple_records_as_one_bronze() -> None:
     )
 
     assert (
-        message["version"]
+        message["schema_version"]
         == 1
     )
 
