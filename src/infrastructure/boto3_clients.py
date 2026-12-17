@@ -6,10 +6,12 @@ import boto3
 
 
 def get_s3_client() -> Any:
-    return boto3.client("s3",verify=False)
+    return boto3.client("s3")
+
 
 def get_sqs_client() -> Any:
-    return boto3.client("sqs",verify=False)
+    return boto3.client("sqs")
+
 
 def get_dynamodb_resource() -> Any:
     return boto3.resource("dynamodb")
