@@ -142,10 +142,13 @@ class FakeProcessingQueue:
         self,
         message: dict,
     ) -> None:
+        self.messages.append(message)
 
-        self.messages.append(
-            message
-        )
+    def publish_batch(
+        self,
+        messages: list[dict],
+    ) -> None:
+        self.messages.extend(messages)
 
 
 @dataclass
