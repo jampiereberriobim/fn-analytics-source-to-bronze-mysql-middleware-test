@@ -75,9 +75,11 @@ def lambda_handler(
                 exc,
             )
 
+            # El processor aún no se ejecutó: ningún registro del batch
+            # se ha persistido. Reintentar desde el primer registro evita pérdidas.
             batch_item_failures = [
                 {
-                    "itemIdentifier": sequence_number
+                    "itemIdentifier": _get_sequence_number(records[0])
                 }
             ]
 
