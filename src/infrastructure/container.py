@@ -26,6 +26,7 @@ from src.infrastructure.boto3_clients import (
 from src.infrastructure.cache import TableConfigCache
 from src.infrastructure.settings import (
     BRONZE_BUCKET,
+    CONFIG_CACHE_TTL_SECONDS,
     ERROR_BUCKET,
     PROCESSING_QUEUE_URL,
     RAW_BUCKET,
@@ -35,7 +36,9 @@ from src.infrastructure.settings import (
 )
 
 
-_config_cache = TableConfigCache()
+_config_cache = TableConfigCache(
+    ttl_seconds=CONFIG_CACHE_TTL_SECONDS,
+)
 
 
 def build_processor() -> ProcessKinesisEvent:
