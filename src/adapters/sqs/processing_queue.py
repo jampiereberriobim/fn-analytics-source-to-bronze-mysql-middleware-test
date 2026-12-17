@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from email import message
 import json
 from typing import Any
 
@@ -18,37 +17,57 @@ class SQSProcessingQueue(ProcessingQueue):
         self._queue_url = queue_url
         self._sqs = sqs_client
 
+    @staticmethod
+    def _entry(message: dict[str, Any], entry_id: str) -> dict[str, str]:
+        return {
+            "Id": entry_id,
+            "MessageBody": json.dumps(message, ensure_ascii=False),
+            "MessageGroupId": (
+                f"{message['source']}#{message['schema']}#{message['table']}"
+            ),
+            "MessageDeduplicationId": str(message["batch_id"]),
+        }
+
     def publish(
         self,
         message: dict[str, Any],
     ) -> None:
+        self.publish_batch([message])
 
-        logger.info(
-            "Publishing Bronze message to SQS: "
-            "queue=%s source=%s schema=%s table=%s "
-            "schema_version=%s bronze_path=%s "
-            "first_sequence_number=%s last_sequence_number=%s batch_id=%s",
-            self._queue_url,
-            message.get("source"),
-            message.get("schema"),
-            message.get("table"),
-            message.get("schema_version"),
-            message.get("bronze_path"),
-            message.get("first_sequence_number"),
-            message.get("last_sequence_number"),
-            message.get("batch_id"),
-        )
+    def publish_batch(
+        self,
+        messages: list[dict[str, Any]],
+    ) -> None:
+        if not messages:
+            return
 
-        response = self._sqs.send_message(
-            QueueUrl=self._queue_url,
-            MessageBody=json.dumps(message,ensure_ascii=False),
-            MessageGroupId=f"{message['source']}#{message['schema']}#{message['table']}",
-            MessageDeduplicationId=message["batch_id"],
-        )
+        for offset in range(0, len(messages), 10):
+            chunk = messages[offset:offset + 10]
+            entries = [
+                self._entry(message, str(index))
+                for index, message in enumerate(chunk)
+            ]
 
-        logger.info(
-            "Bronze message published to SQS: "
-            "message_id=%s bronze_path=%s",
-            response.get("MessageId"),
-            message.get("bronze_path"),
-        )
+            logger.info(
+                "Publishing SQS FIFO batch: queue=%s messages=%s",
+                self._queue_url,
+                len(entries),
+            )
+
+            response = self._sqs.send_message_batch(
+                QueueUrl=self._queue_url,
+                Entries=entries,
+            )
+
+            failed = response.get("Failed", [])
+            if failed:
+                raise RuntimeError(
+                    "SQS batch publish partially failed: "
+                    + json.dumps(failed, ensure_ascii=False)
+                )
+
+            logger.info(
+                "SQS FIFO batch published: queue=%s successful=%s",
+                self._queue_url,
+                len(response.get("Successful", [])),
+            )
