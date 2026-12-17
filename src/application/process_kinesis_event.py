@@ -82,6 +82,7 @@ class ProcessKinesisEvent:
         )
 
         processed_records = []
+        batch_configs = {}
         failed_sequences: list[str] = []
         error_manifest_paths: list[str] = []
 
@@ -103,10 +104,14 @@ class ProcessKinesisEvent:
                     event.sequence_number,
                 )
 
-                config = self._get_config(
-                    schema=event.schema,
-                    table=event.table,
-                )
+                config_key = (event.schema, event.table)
+                config = batch_configs.get(config_key)
+                if config is None:
+                    config = self._get_config(
+                        schema=event.schema,
+                        table=event.table,
+                    )
+                    batch_configs[config_key] = config
 
                 processed_record = transform_record(
                     event=event,
@@ -221,6 +226,7 @@ class ProcessKinesisEvent:
         )
 
         bronze_paths: list[str] = []
+        queue_messages: list[dict] = []
 
         # ----------------------------------------------
         # 4. Bronze por grupo
@@ -324,18 +330,11 @@ class ProcessKinesisEvent:
                 bronze_path,
             )
 
-            self._processing_queue.publish(
-                queue_message
-            )
+            queue_messages.append(queue_message)
 
-            logger.info(
-                "Bronze batch published to SQS: "
-                "schema=%s table=%s "
-                "bronze_path=%s",
-                config.schema,
-                config.table,
-                bronze_path,
-            )
+        # SQS FIFO admite hasta 10 mensajes por llamada.
+        if queue_messages:
+            self._processing_queue.publish_batch(queue_messages)
 
         # ----------------------------------------------
         # 6. Resultado
